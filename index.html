@@ -1,0 +1,1626 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/L.Control.Locate.min.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet-search.css">
+        <link rel="stylesheet" href="css/filter.css">
+<link rel="stylesheet" href="css/nouislider.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <link rel="stylesheet" href="css/leaflet-measure.css">
+        <link rel="stylesheet" href="./custom_code/custom.css">
+        <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        </style>
+        <title></title>
+    </head>
+    <body>
+        <div id="map">
+        </div>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/L.Control.Locate.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="js/leaflet-measure.js"></script>
+        <script src="js/leaflet-search.js"></script>
+        <script src="js/tailDT.js"></script>
+<script src="js/nouislider.min.js"></script>
+<script src="js/wNumb.js"></script>
+        <script src="data/_1.js"></script>
+        <script src="data/Thailand_Province_Boundaries_2023_2.js"></script>
+        <script>
+        var highlightLayer;
+        function highlightFeature(e) {
+            highlightLayer = e.target;
+
+            if (e.target.feature.geometry.type === 'LineString' || e.target.feature.geometry.type === 'MultiLineString') {
+              highlightLayer.setStyle({
+                color: 'rgba(255, 255, 0, 1.00)',
+              });
+            } else {
+              highlightLayer.setStyle({
+                fillColor: 'rgba(255, 255, 0, 1.00)',
+                fillOpacity: 1
+              });
+            }
+        }
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[5.242369920975072,93.58795693613891],[20.835506516025,109.39728953250668]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/qgis2web/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    var img = popup._contentNode.querySelector('td img');
+                    if (img) {
+                        // If already loaded (cache), update immediately
+                        if (img.complete && img.naturalHeight > 0) {
+                            popup.update();
+                        } else {
+                            img.addEventListener('load', function() {
+                                popup.update();
+                            });
+                            img.addEventListener('error', function() {
+                                popup.update();
+                            });
+                        }
+                    }
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        L.control.locate({locateOptions: {maxZoom: 19}}).addTo(map);
+        var measureControl = new L.Control.Measure({
+            position: 'topleft',
+            primaryLengthUnit: 'meters',
+            secondaryLengthUnit: 'kilometers',
+            primaryAreaUnit: 'sqmeters',
+            secondaryAreaUnit: 'hectares'
+        });
+        measureControl.addTo(map);
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].innerHTML = '';
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].className += ' fas fa-ruler';
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_OpenStreetMap_0');
+        map.getPane('pane_OpenStreetMap_0').style.zIndex = 400;
+        var layer_OpenStreetMap_0 = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            pane: 'pane_OpenStreetMap_0',
+            opacity: 1.0,
+            attribution: '',
+            minZoom: 1,
+            maxZoom: 28,
+            minNativeZoom: 0,
+            maxNativeZoom: 19
+        });
+        layer_OpenStreetMap_0;
+        map.addLayer(layer_OpenStreetMap_0);
+        function pop__1(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">หน่วยหิน</th>\
+                        <td class="visible-with-data" id="SYMBOL">' + (feature.properties['SYMBOL'] !== null ? autolinker.link(String(feature.properties['SYMBOL']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">ประเภทหิน</th>\
+                        <td class="visible-with-data" id="ROCK_TYPE">' + (feature.properties['ROCK_TYPE'] !== null ? autolinker.link(String(feature.properties['ROCK_TYPE']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">หมวดหิน</th>\
+                        <td class="visible-with-data" id="FORMATION">' + (feature.properties['FORMATION'] !== null ? autolinker.link(String(feature.properties['FORMATION']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">กลุ่มหิน</th>\
+                        <td class="visible-with-data" id="GROUP">' + (feature.properties['GROUP'] !== null ? autolinker.link(String(feature.properties['GROUP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">อายุทางธรณีวิทยา</th>\
+                        <td class="visible-with-data" id="AGE">' + (feature.properties['AGE'] !== null ? autolinker.link(String(feature.properties['AGE']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">จังหวัด</th>\
+                        <td class="visible-with-data" id="prov_NAME1">' + (feature.properties['prov_NAME1'] !== null ? autolinker.link(String(feature.properties['prov_NAME1']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">จังหวัด(ภาษาอังกฤษ)</th>\
+                        <td class="visible-with-data" id="prov_NAME_ENG1">' + (feature.properties['prov_NAME_ENG1'] !== null ? autolinker.link(String(feature.properties['prov_NAME_ENG1']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style__1_0(feature) {
+            switch(String(feature.properties['SYMBOL'])) {
+                case 'bs':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(223,145,111,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'C':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(105,237,78,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'C1':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(228,186,94,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'C1-2':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(35,127,231,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'C1-2?':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(176,204,35,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'C2':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(207,27,78,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'C2-3':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(159,28,219,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Cgr':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(163,105,205,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Cih':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(165,223,117,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Cki':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(209,76,101,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Ckk':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(90,211,207,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'CP':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(83,213,122,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'CPk':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(217,108,201,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'CPv':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(213,210,126,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'D':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(177,239,141,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'DC':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(213,195,58,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'E':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(133,131,239,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'EO':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(189,82,221,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'J':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(73,216,171,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'J?':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(225,64,46,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'JK':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(221,173,101,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Jpk':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(231,156,81,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Jpw':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(218,36,139,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Jsk':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(179,208,126,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'K?':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(126,224,183,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Kkk':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(228,105,23,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Kms':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(224,132,227,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Kpp':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(175,212,63,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'KTgr@Kgr':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(107,51,237,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Mzv':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(80,213,223,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'O':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(152,81,227,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'P':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(135,205,49,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'P_R':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(58,209,119,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'P1':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(210,95,67,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'P1-2':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(205,64,156,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'P2':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(201,212,45,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'P2-3':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(111,210,102,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'P3':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(226,55,135,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'PE':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(21,203,25,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'PE?':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(238,99,99,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'PR_v':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(207,114,221,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Qa':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(207,56,199,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Qt':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(77,221,25,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(238,111,206,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_?':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(90,121,206,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_d':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(209,30,45,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_gr@P+Rgr':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(240,100,151,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_h':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(79,232,212,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_hl':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(17,150,222,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_i':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(129,76,209,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_J':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(119,240,143,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_Jgr':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(19,131,222,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_np':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(103,212,188,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_p':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(69,182,220,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_pd':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(37,237,60,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'R_pt':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(66,80,239,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'S':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(222,197,104,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'SD':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(129,145,216,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'Sd?':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(20,236,128,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'T':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(144,135,228,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'u':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(108,81,212,0.6)',
+                interactive: true,
+            }
+                    break;
+                case 'W':
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(104,146,219,0.6)',
+                interactive: true,
+            }
+                    break;
+                default:
+                    return {
+                pane: 'pane__1',
+                opacity: 1,
+                color: 'rgba(35,35,35,0.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(22,176,203,0.6)',
+                interactive: true,
+            }
+                    break;
+            }
+        }
+        map.createPane('pane__1');
+        map.getPane('pane__1').style.zIndex = 401;
+        map.getPane('pane__1').style['mix-blend-mode'] = 'normal';
+        var layer__1 = new L.geoJson(json__1, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json__1',
+            layerName: 'layer__1',
+            pane: 'pane__1',
+            onEachFeature: pop__1,
+            style: style__1_0,
+        });
+        bounds_group.addLayer(layer__1);
+        map.addLayer(layer__1);
+        function pop_Thailand_Province_Boundaries_2023_2(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['OBJECTID'] !== null ? autolinker.link(String(feature.properties['OBJECTID']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['ADMIN_ID1'] !== null ? autolinker.link(String(feature.properties['ADMIN_ID1']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['NAME1'] !== null ? autolinker.link(String(feature.properties['NAME1']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['NAME_ENG1'] !== null ? autolinker.link(String(feature.properties['NAME_ENG1']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['TYPE'] !== null ? autolinker.link(String(feature.properties['TYPE']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['VERSION'] !== null ? autolinker.link(String(feature.properties['VERSION']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Shape__Are'] !== null ? autolinker.link(String(feature.properties['Shape__Are']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Shape__Len'] !== null ? autolinker.link(String(feature.properties['Shape__Len']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Thailand_Province_Boundaries_2023_2_0() {
+            return {
+                pane: 'pane_Thailand_Province_Boundaries_2023_2',
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(225,89,137,0.0)',
+                interactive: false,
+            }
+        }
+        map.createPane('pane_Thailand_Province_Boundaries_2023_2');
+        map.getPane('pane_Thailand_Province_Boundaries_2023_2').style.zIndex = 402;
+        map.getPane('pane_Thailand_Province_Boundaries_2023_2').style['mix-blend-mode'] = 'normal';
+        var layer_Thailand_Province_Boundaries_2023_2 = new L.geoJson(json_Thailand_Province_Boundaries_2023_2, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_Thailand_Province_Boundaries_2023_2',
+            layerName: 'layer_Thailand_Province_Boundaries_2023_2',
+            pane: 'pane_Thailand_Province_Boundaries_2023_2',
+            onEachFeature: pop_Thailand_Province_Boundaries_2023_2,
+            style: style_Thailand_Province_Boundaries_2023_2_0,
+        });
+        bounds_group.addLayer(layer_Thailand_Province_Boundaries_2023_2);
+        map.addLayer(layer_Thailand_Province_Boundaries_2023_2);
+        var overlaysTree = [
+            {label: '<img src="legend/Thailand_Province_Boundaries_2023_2.png" /> Thailand_Province_Boundaries_2023', layer: layer_Thailand_Province_Boundaries_2023_2},
+            {label: 'แผนที่ธรณีวิทยาประเทศไทย<br /><table><tr><td style="text-align: center;"><img src="legend/_1_bs0.png" /></td><td>bs</td></tr><tr><td style="text-align: center;"><img src="legend/_1_C1.png" /></td><td>C</td></tr><tr><td style="text-align: center;"><img src="legend/_1_C12.png" /></td><td>C1</td></tr><tr><td style="text-align: center;"><img src="legend/_1_C123.png" /></td><td>C1-2</td></tr><tr><td style="text-align: center;"><img src="legend/_1_C124.png" /></td><td>C1-2?</td></tr><tr><td style="text-align: center;"><img src="legend/_1_C25.png" /></td><td>C2</td></tr><tr><td style="text-align: center;"><img src="legend/_1_C236.png" /></td><td>C2-3</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Cgr7.png" /></td><td>Cgr</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Cih8.png" /></td><td>Cih</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Cki9.png" /></td><td>Cki</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Ckk10.png" /></td><td>Ckk</td></tr><tr><td style="text-align: center;"><img src="legend/_1_CP11.png" /></td><td>CP</td></tr><tr><td style="text-align: center;"><img src="legend/_1_CPk12.png" /></td><td>CPk</td></tr><tr><td style="text-align: center;"><img src="legend/_1_CPv13.png" /></td><td>CPv</td></tr><tr><td style="text-align: center;"><img src="legend/_1_D14.png" /></td><td>D</td></tr><tr><td style="text-align: center;"><img src="legend/_1_DC15.png" /></td><td>DC</td></tr><tr><td style="text-align: center;"><img src="legend/_1_E16.png" /></td><td>E</td></tr><tr><td style="text-align: center;"><img src="legend/_1_EO17.png" /></td><td>EO</td></tr><tr><td style="text-align: center;"><img src="legend/_1_J18.png" /></td><td>J</td></tr><tr><td style="text-align: center;"><img src="legend/_1_J19.png" /></td><td>J?</td></tr><tr><td style="text-align: center;"><img src="legend/_1_JK20.png" /></td><td>JK</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Jpk21.png" /></td><td>Jpk</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Jpw22.png" /></td><td>Jpw</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Jsk23.png" /></td><td>Jsk</td></tr><tr><td style="text-align: center;"><img src="legend/_1_K24.png" /></td><td>K?</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Kkk25.png" /></td><td>Kkk</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Kms26.png" /></td><td>Kms</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Kpp27.png" /></td><td>Kpp</td></tr><tr><td style="text-align: center;"><img src="legend/_1_KTgrKgr28.png" /></td><td>KTgr@Kgr</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Mzv29.png" /></td><td>Mzv</td></tr><tr><td style="text-align: center;"><img src="legend/_1_O30.png" /></td><td>O</td></tr><tr><td style="text-align: center;"><img src="legend/_1_P31.png" /></td><td>P</td></tr><tr><td style="text-align: center;"><img src="legend/_1_PR32.png" /></td><td>P_R</td></tr><tr><td style="text-align: center;"><img src="legend/_1_P133.png" /></td><td>P1</td></tr><tr><td style="text-align: center;"><img src="legend/_1_P1234.png" /></td><td>P1-2</td></tr><tr><td style="text-align: center;"><img src="legend/_1_P235.png" /></td><td>P2</td></tr><tr><td style="text-align: center;"><img src="legend/_1_P2336.png" /></td><td>P2-3</td></tr><tr><td style="text-align: center;"><img src="legend/_1_P337.png" /></td><td>P3</td></tr><tr><td style="text-align: center;"><img src="legend/_1_PE38.png" /></td><td>PE</td></tr><tr><td style="text-align: center;"><img src="legend/_1_PE39.png" /></td><td>PE?</td></tr><tr><td style="text-align: center;"><img src="legend/_1_PRv40.png" /></td><td>PR_v</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Qa41.png" /></td><td>Qa</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Qt42.png" /></td><td>Qt</td></tr><tr><td style="text-align: center;"><img src="legend/_1_R43.png" /></td><td>R_</td></tr><tr><td style="text-align: center;"><img src="legend/_1_R44.png" /></td><td>R_?</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Rd45.png" /></td><td>R_d</td></tr><tr><td style="text-align: center;"><img src="legend/_1_RgrPRgr46.png" /></td><td>R_gr@P+Rgr</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Rh47.png" /></td><td>R_h</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Rhl48.png" /></td><td>R_hl</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Ri49.png" /></td><td>R_i</td></tr><tr><td style="text-align: center;"><img src="legend/_1_RJ50.png" /></td><td>R_J</td></tr><tr><td style="text-align: center;"><img src="legend/_1_RJgr51.png" /></td><td>R_Jgr</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Rnp52.png" /></td><td>R_np</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Rp53.png" /></td><td>R_p</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Rpd54.png" /></td><td>R_pd</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Rpt55.png" /></td><td>R_pt</td></tr><tr><td style="text-align: center;"><img src="legend/_1_S56.png" /></td><td>S</td></tr><tr><td style="text-align: center;"><img src="legend/_1_SD57.png" /></td><td>SD</td></tr><tr><td style="text-align: center;"><img src="legend/_1_Sd58.png" /></td><td>Sd?</td></tr><tr><td style="text-align: center;"><img src="legend/_1_T59.png" /></td><td>T</td></tr><tr><td style="text-align: center;"><img src="legend/_1_u60.png" /></td><td>u</td></tr><tr><td style="text-align: center;"><img src="legend/_1_W61.png" /></td><td>W</td></tr><tr><td style="text-align: center;"><img src="legend/_1_62.png" /></td><td></td></tr></table>', layer: layer__1},
+            {label: "OpenStreetMap", layer: layer_OpenStreetMap_0},]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            //namedToggle: true,
+            //selectorBack: false,
+            //closedSymbol: '&#8862; &#x1f5c0;',
+            //openedSymbol: '&#8863; &#x1f5c1;',
+            //collapseAll: 'Collapse all',
+            //expandAll: 'Expand all',
+            collapsed: true,
+        });
+        lay.addTo(map);
+        setBounds();
+        map.addControl(new L.Control.Search({
+            layer: layer_Thailand_Province_Boundaries_2023_2,
+            initial: false,
+            hideMarkerOnCollapse: true,
+            propertyName: 'NAME1'}));
+        if (typeof url === 'undefined') {
+            document.getElementsByClassName('search-button')[0].className += ' fa fa-binoculars';
+        } else {
+            document.getElementsByClassName('search-button')[1].className += ' fa fa-binoculars';
+        }
+        var mapDiv = document.getElementById('map');
+        var row = document.createElement('div');
+        row.className="row";
+        row.id="all";
+        row.style.height = "100%";
+        var col1 = document.createElement('div');
+        col1.className="col9";
+        col1.id = "mapWindow";
+        col1.style.height = "99%";
+        col1.style.width = "80%";
+        col1.style.display = "inline-block";
+        var col2 = document.createElement('div');
+        col2.className="col3";
+        col2.id = "menu";
+        col2.style.display = "inline-block";
+        mapDiv.parentNode.insertBefore(row, mapDiv);
+        document.getElementById("all").appendChild(col1);
+        document.getElementById("all").appendChild(col2);
+        col1.appendChild(mapDiv)
+        var Filters = {"ROCK_TYPE": "str","SYMBOL": "str","prov_NAME1": "str"};
+        function filterFunc() {
+          map.eachLayer(function(lyr){
+          if ("options" in lyr && "dataVar" in lyr["options"]){
+            features = this[lyr["options"]["dataVar"]].features.slice(0);
+            try{
+              for (key in Filters){
+                keyS = key.replace(/[^a-zA-Z0-9_]/g, "")
+                if (Filters[key] == "str" || Filters[key] == "bool"){
+                  var selection = [];
+                  var options = document.getElementById("sel_" + keyS).options
+                  for (var i=0; i < options.length; i++) {
+                    if (options[i].selected) selection.push(options[i].value);
+                  }
+                    try{
+                      if (key in features[0].properties){
+                        for (i = features.length - 1;
+                          i >= 0; --i){
+                          if (selection.indexOf(
+                          features[i].properties[key])<0
+                          && selection.length>0) {
+                          features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                  }
+                }
+                if (Filters[key] == "int"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (parseInt(features[i].properties[key])
+                          < sliderVals[0]
+                          || parseInt(features[i].properties[key])
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "real"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (features[i].properties[key]
+                          < sliderVals[0]
+                          || features[i].properties[key]
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "date"
+                  || Filters[key] == "datetime"
+                  || Filters[key] == "time"){
+                  try{
+                    if (key in features[0].properties){
+                      HTMLkey = key.replace(/[&\\/\\#,+()$~%.'":*?<>{} ]/g, '');
+                      startdate = document.getElementById("dat_" +
+                        HTMLkey + "_date1").value.replace(" ", "T");
+                      enddate = document.getElementById("dat_" +
+                        HTMLkey + "_date2").value.replace(" ", "T");
+                      for (i = features.length - 1; i >= 0; --i){
+                        if (features[i].properties[key] < startdate
+                          || features[i].properties[key] > enddate){
+                          features.splice(i,1);
+                        }
+                      }
+                    }
+                  } catch(err){
+                  }
+                }
+              }
+            } catch(err){
+            }
+          this[lyr["options"]["layerName"]].clearLayers();
+          this[lyr["options"]["layerName"]].addData(features);
+          }
+          })
+        }
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_ROCK_TYPE = document.createElement('div');
+            div_ROCK_TYPE.id = "div_ROCK_TYPE";
+            div_ROCK_TYPE.className= "filterselect";
+            document.getElementById("menu").appendChild(div_ROCK_TYPE);
+            sel_ROCK_TYPE = document.createElement('select');
+            sel_ROCK_TYPE.multiple = true;
+            sel_ROCK_TYPE.size = 3;
+            sel_ROCK_TYPE.id = "sel_ROCK_TYPE";
+            var ROCK_TYPE_options_str = "<option value='' unselected></option>";
+            sel_ROCK_TYPE.onchange = function(){filterFunc()};
+            ROCK_TYPE_options_str  += '<option value="น้ำ">น้ำ</option>';
+            ROCK_TYPE_options_str  += '<option value="หินตะกอน,หินแปร">หินตะกอน,หินแปร</option>';
+            ROCK_TYPE_options_str  += '<option value="หินอัคนี">หินอัคนี</option>';
+            sel_ROCK_TYPE.innerHTML = ROCK_TYPE_options_str;
+            div_ROCK_TYPE.appendChild(sel_ROCK_TYPE);
+            var lab_ROCK_TYPE = document.createElement('div');
+            lab_ROCK_TYPE.innerHTML = 'ROCK_TYPE';
+            lab_ROCK_TYPE.className = 'filterlabel';
+            div_ROCK_TYPE.appendChild(lab_ROCK_TYPE);
+            var reset_ROCK_TYPE = document.createElement('div');
+            reset_ROCK_TYPE.innerHTML = 'clear filter';
+            reset_ROCK_TYPE.className = 'filterlabel';
+            reset_ROCK_TYPE.onclick = function() {
+                var options = document.getElementById("sel_ROCK_TYPE").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_ROCK_TYPE.appendChild(reset_ROCK_TYPE);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_SYMBOL = document.createElement('div');
+            div_SYMBOL.id = "div_SYMBOL";
+            div_SYMBOL.className= "filterselect";
+            document.getElementById("menu").appendChild(div_SYMBOL);
+            sel_SYMBOL = document.createElement('select');
+            sel_SYMBOL.multiple = true;
+            sel_SYMBOL.size = 10;
+            sel_SYMBOL.id = "sel_SYMBOL";
+            var SYMBOL_options_str = "<option value='' unselected></option>";
+            sel_SYMBOL.onchange = function(){filterFunc()};
+            SYMBOL_options_str  += '<option value="C">C</option>';
+            SYMBOL_options_str  += '<option value="C1">C1</option>';
+            SYMBOL_options_str  += '<option value="C1-2">C1-2</option>';
+            SYMBOL_options_str  += '<option value="C1-2?">C1-2?</option>';
+            SYMBOL_options_str  += '<option value="C2">C2</option>';
+            SYMBOL_options_str  += '<option value="C2-3">C2-3</option>';
+            SYMBOL_options_str  += '<option value="CP">CP</option>';
+            SYMBOL_options_str  += '<option value="CPk">CPk</option>';
+            SYMBOL_options_str  += '<option value="CPv">CPv</option>';
+            SYMBOL_options_str  += '<option value="Cgr">Cgr</option>';
+            SYMBOL_options_str  += '<option value="Cih">Cih</option>';
+            SYMBOL_options_str  += '<option value="Cki">Cki</option>';
+            SYMBOL_options_str  += '<option value="Ckk">Ckk</option>';
+            SYMBOL_options_str  += '<option value="D">D</option>';
+            SYMBOL_options_str  += '<option value="DC">DC</option>';
+            SYMBOL_options_str  += '<option value="E">E</option>';
+            SYMBOL_options_str  += '<option value="EO">EO</option>';
+            SYMBOL_options_str  += '<option value="J">J</option>';
+            SYMBOL_options_str  += '<option value="J?">J?</option>';
+            SYMBOL_options_str  += '<option value="JK">JK</option>';
+            SYMBOL_options_str  += '<option value="Jpk">Jpk</option>';
+            SYMBOL_options_str  += '<option value="Jpw">Jpw</option>';
+            SYMBOL_options_str  += '<option value="Jsk">Jsk</option>';
+            SYMBOL_options_str  += '<option value="K?">K?</option>';
+            SYMBOL_options_str  += '<option value="KTgr@Kgr">KTgr@Kgr</option>';
+            SYMBOL_options_str  += '<option value="Kkk">Kkk</option>';
+            SYMBOL_options_str  += '<option value="Kms">Kms</option>';
+            SYMBOL_options_str  += '<option value="Kpp">Kpp</option>';
+            SYMBOL_options_str  += '<option value="Mzv">Mzv</option>';
+            SYMBOL_options_str  += '<option value="O">O</option>';
+            SYMBOL_options_str  += '<option value="P">P</option>';
+            SYMBOL_options_str  += '<option value="P1">P1</option>';
+            SYMBOL_options_str  += '<option value="P1-2">P1-2</option>';
+            SYMBOL_options_str  += '<option value="P2">P2</option>';
+            SYMBOL_options_str  += '<option value="P2-3">P2-3</option>';
+            SYMBOL_options_str  += '<option value="P3">P3</option>';
+            SYMBOL_options_str  += '<option value="PE">PE</option>';
+            SYMBOL_options_str  += '<option value="PE?">PE?</option>';
+            SYMBOL_options_str  += '<option value="PR_v">PR_v</option>';
+            SYMBOL_options_str  += '<option value="P_R">P_R</option>';
+            SYMBOL_options_str  += '<option value="Qa">Qa</option>';
+            SYMBOL_options_str  += '<option value="Qt">Qt</option>';
+            SYMBOL_options_str  += '<option value="R_">R_</option>';
+            SYMBOL_options_str  += '<option value="R_?">R_?</option>';
+            SYMBOL_options_str  += '<option value="R_J">R_J</option>';
+            SYMBOL_options_str  += '<option value="R_Jgr">R_Jgr</option>';
+            SYMBOL_options_str  += '<option value="R_d">R_d</option>';
+            SYMBOL_options_str  += '<option value="R_gr@P+Rgr">R_gr@P+Rgr</option>';
+            SYMBOL_options_str  += '<option value="R_h">R_h</option>';
+            SYMBOL_options_str  += '<option value="R_hl">R_hl</option>';
+            SYMBOL_options_str  += '<option value="R_i">R_i</option>';
+            SYMBOL_options_str  += '<option value="R_np">R_np</option>';
+            SYMBOL_options_str  += '<option value="R_p">R_p</option>';
+            SYMBOL_options_str  += '<option value="R_pd">R_pd</option>';
+            SYMBOL_options_str  += '<option value="R_pt">R_pt</option>';
+            SYMBOL_options_str  += '<option value="S">S</option>';
+            SYMBOL_options_str  += '<option value="SD">SD</option>';
+            SYMBOL_options_str  += '<option value="Sd?">Sd?</option>';
+            SYMBOL_options_str  += '<option value="T">T</option>';
+            SYMBOL_options_str  += '<option value="W">W</option>';
+            SYMBOL_options_str  += '<option value="bs">bs</option>';
+            SYMBOL_options_str  += '<option value="u">u</option>';
+            sel_SYMBOL.innerHTML = SYMBOL_options_str;
+            div_SYMBOL.appendChild(sel_SYMBOL);
+            var lab_SYMBOL = document.createElement('div');
+            lab_SYMBOL.innerHTML = 'SYMBOL';
+            lab_SYMBOL.className = 'filterlabel';
+            div_SYMBOL.appendChild(lab_SYMBOL);
+            var reset_SYMBOL = document.createElement('div');
+            reset_SYMBOL.innerHTML = 'clear filter';
+            reset_SYMBOL.className = 'filterlabel';
+            reset_SYMBOL.onclick = function() {
+                var options = document.getElementById("sel_SYMBOL").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_SYMBOL.appendChild(reset_SYMBOL);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_prov_NAME1 = document.createElement('div');
+            div_prov_NAME1.id = "div_prov_NAME1";
+            div_prov_NAME1.className= "filterselect";
+            document.getElementById("menu").appendChild(div_prov_NAME1);
+            sel_prov_NAME1 = document.createElement('select');
+            sel_prov_NAME1.multiple = true;
+            sel_prov_NAME1.size = 10;
+            sel_prov_NAME1.id = "sel_prov_NAME1";
+            var prov_NAME1_options_str = "<option value='' unselected></option>";
+            sel_prov_NAME1.onchange = function(){filterFunc()};
+            prov_NAME1_options_str  += '<option value="กระบี่">กระบี่</option>';
+            prov_NAME1_options_str  += '<option value="กรุงเทพมหานคร">กรุงเทพมหานคร</option>';
+            prov_NAME1_options_str  += '<option value="กาญจนบุรี">กาญจนบุรี</option>';
+            prov_NAME1_options_str  += '<option value="กาฬสินธุ์">กาฬสินธุ์</option>';
+            prov_NAME1_options_str  += '<option value="กำแพงเพชร">กำแพงเพชร</option>';
+            prov_NAME1_options_str  += '<option value="ขอนแก่น">ขอนแก่น</option>';
+            prov_NAME1_options_str  += '<option value="จันทบุรี">จันทบุรี</option>';
+            prov_NAME1_options_str  += '<option value="ฉะเชิงเทรา">ฉะเชิงเทรา</option>';
+            prov_NAME1_options_str  += '<option value="ชลบุรี">ชลบุรี</option>';
+            prov_NAME1_options_str  += '<option value="ชัยนาท">ชัยนาท</option>';
+            prov_NAME1_options_str  += '<option value="ชัยภูมิ">ชัยภูมิ</option>';
+            prov_NAME1_options_str  += '<option value="ชุมพร">ชุมพร</option>';
+            prov_NAME1_options_str  += '<option value="ตรัง">ตรัง</option>';
+            prov_NAME1_options_str  += '<option value="ตราด">ตราด</option>';
+            prov_NAME1_options_str  += '<option value="ตาก">ตาก</option>';
+            prov_NAME1_options_str  += '<option value="นครนายก">นครนายก</option>';
+            prov_NAME1_options_str  += '<option value="นครปฐม">นครปฐม</option>';
+            prov_NAME1_options_str  += '<option value="นครพนม">นครพนม</option>';
+            prov_NAME1_options_str  += '<option value="นครราชสีมา">นครราชสีมา</option>';
+            prov_NAME1_options_str  += '<option value="นครศรีธรรมราช">นครศรีธรรมราช</option>';
+            prov_NAME1_options_str  += '<option value="นครสวรรค์">นครสวรรค์</option>';
+            prov_NAME1_options_str  += '<option value="นนทบุรี">นนทบุรี</option>';
+            prov_NAME1_options_str  += '<option value="นราธิวาส">นราธิวาส</option>';
+            prov_NAME1_options_str  += '<option value="น่าน">น่าน</option>';
+            prov_NAME1_options_str  += '<option value="บึงกาฬ">บึงกาฬ</option>';
+            prov_NAME1_options_str  += '<option value="บุรีรัมย์">บุรีรัมย์</option>';
+            prov_NAME1_options_str  += '<option value="ปทุมธานี">ปทุมธานี</option>';
+            prov_NAME1_options_str  += '<option value="ประจวบคีรีขันธ์">ประจวบคีรีขันธ์</option>';
+            prov_NAME1_options_str  += '<option value="ปราจีนบุรี">ปราจีนบุรี</option>';
+            prov_NAME1_options_str  += '<option value="ปัตตานี">ปัตตานี</option>';
+            prov_NAME1_options_str  += '<option value="พระนครศรีอยุธยา">พระนครศรีอยุธยา</option>';
+            prov_NAME1_options_str  += '<option value="พะเยา">พะเยา</option>';
+            prov_NAME1_options_str  += '<option value="พังงา">พังงา</option>';
+            prov_NAME1_options_str  += '<option value="พัทลุง">พัทลุง</option>';
+            prov_NAME1_options_str  += '<option value="พิจิตร">พิจิตร</option>';
+            prov_NAME1_options_str  += '<option value="พิษณุโลก">พิษณุโลก</option>';
+            prov_NAME1_options_str  += '<option value="ภูเก็ต">ภูเก็ต</option>';
+            prov_NAME1_options_str  += '<option value="มหาสารคาม">มหาสารคาม</option>';
+            prov_NAME1_options_str  += '<option value="มุกดาหาร">มุกดาหาร</option>';
+            prov_NAME1_options_str  += '<option value="ยะลา">ยะลา</option>';
+            prov_NAME1_options_str  += '<option value="ยโสธร">ยโสธร</option>';
+            prov_NAME1_options_str  += '<option value="ระนอง">ระนอง</option>';
+            prov_NAME1_options_str  += '<option value="ระยอง">ระยอง</option>';
+            prov_NAME1_options_str  += '<option value="ราชบุรี">ราชบุรี</option>';
+            prov_NAME1_options_str  += '<option value="ร้อยเอ็ด">ร้อยเอ็ด</option>';
+            prov_NAME1_options_str  += '<option value="ลพบุรี">ลพบุรี</option>';
+            prov_NAME1_options_str  += '<option value="ลำปาง">ลำปาง</option>';
+            prov_NAME1_options_str  += '<option value="ลำพูน">ลำพูน</option>';
+            prov_NAME1_options_str  += '<option value="ศรีสะเกษ">ศรีสะเกษ</option>';
+            prov_NAME1_options_str  += '<option value="สกลนคร">สกลนคร</option>';
+            prov_NAME1_options_str  += '<option value="สงขลา">สงขลา</option>';
+            prov_NAME1_options_str  += '<option value="สตูล">สตูล</option>';
+            prov_NAME1_options_str  += '<option value="สมุทรปราการ">สมุทรปราการ</option>';
+            prov_NAME1_options_str  += '<option value="สมุทรสงคราม">สมุทรสงคราม</option>';
+            prov_NAME1_options_str  += '<option value="สมุทรสาคร">สมุทรสาคร</option>';
+            prov_NAME1_options_str  += '<option value="สระบุรี">สระบุรี</option>';
+            prov_NAME1_options_str  += '<option value="สระแก้ว">สระแก้ว</option>';
+            prov_NAME1_options_str  += '<option value="สิงห์บุรี">สิงห์บุรี</option>';
+            prov_NAME1_options_str  += '<option value="สุพรรณบุรี">สุพรรณบุรี</option>';
+            prov_NAME1_options_str  += '<option value="สุราษฎร์ธานี">สุราษฎร์ธานี</option>';
+            prov_NAME1_options_str  += '<option value="สุรินทร์">สุรินทร์</option>';
+            prov_NAME1_options_str  += '<option value="สุโขทัย">สุโขทัย</option>';
+            prov_NAME1_options_str  += '<option value="หนองคาย">หนองคาย</option>';
+            prov_NAME1_options_str  += '<option value="หนองบัวลำภู">หนองบัวลำภู</option>';
+            prov_NAME1_options_str  += '<option value="อำนาจเจริญ">อำนาจเจริญ</option>';
+            prov_NAME1_options_str  += '<option value="อุดรธานี">อุดรธานี</option>';
+            prov_NAME1_options_str  += '<option value="อุตรดิตถ์">อุตรดิตถ์</option>';
+            prov_NAME1_options_str  += '<option value="อุทัยธานี">อุทัยธานี</option>';
+            prov_NAME1_options_str  += '<option value="อุบลราชธานี">อุบลราชธานี</option>';
+            prov_NAME1_options_str  += '<option value="อ่างทอง">อ่างทอง</option>';
+            prov_NAME1_options_str  += '<option value="เชียงราย">เชียงราย</option>';
+            prov_NAME1_options_str  += '<option value="เชียงใหม่">เชียงใหม่</option>';
+            prov_NAME1_options_str  += '<option value="เพชรบุรี">เพชรบุรี</option>';
+            prov_NAME1_options_str  += '<option value="เพชรบูรณ์">เพชรบูรณ์</option>';
+            prov_NAME1_options_str  += '<option value="เลย">เลย</option>';
+            prov_NAME1_options_str  += '<option value="แพร่">แพร่</option>';
+            prov_NAME1_options_str  += '<option value="แม่ฮ่องสอน">แม่ฮ่องสอน</option>';
+            sel_prov_NAME1.innerHTML = prov_NAME1_options_str;
+            div_prov_NAME1.appendChild(sel_prov_NAME1);
+            var lab_prov_NAME1 = document.createElement('div');
+            lab_prov_NAME1.innerHTML = 'prov_NAME1';
+            lab_prov_NAME1.className = 'filterlabel';
+            div_prov_NAME1.appendChild(lab_prov_NAME1);
+            var reset_prov_NAME1 = document.createElement('div');
+            reset_prov_NAME1.innerHTML = 'clear filter';
+            reset_prov_NAME1.className = 'filterlabel';
+            reset_prov_NAME1.onclick = function() {
+                var options = document.getElementById("sel_prov_NAME1").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_prov_NAME1.appendChild(reset_prov_NAME1);
+        </script>        
+        <script src="./custom_code/custom.js"></script>
+    </body>
+</html>
